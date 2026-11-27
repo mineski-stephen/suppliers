@@ -1,0 +1,11 @@
+{"type":"start","id":"rpreview1","search_id":"pspreview001","model":"claude-sonnet-5-5","depth":"standard","caps":{"searches":8,"fetches":6},"estimate_ms":9000,"max_run_usd":2}
+{"type":"activity","kind":"costings","count":5,"pos":4,"available":true}
+{"type":"activity","kind":"filter"}
+{"type":"activity","kind":"search","query":"monoblock chair price philippines"}
+{"type":"activity","kind":"search_done","results":8,"error":""}
+{"type":"activity","kind":"search","query":"monoblock chair wholesale manila"}
+{"type":"activity","kind":"search_done","results":7,"error":""}
+{"type":"usage","cost_usd":0.06,"searches":2,"fetches":0}
+{"type":"activity","kind":"fetch","url":"https://www.homeworks-example.ph/monoblock-chair-white","host":"homeworks-example.ph"}
+{"type":"activity","kind":"fetch_done","ok":true,"host":"homeworks-example.ph","error":""}
+{"type":"error","error":{"code":"upstream_unavailable","message":"Claude is overloaded or the connection dropped. Try again in a minute."}}

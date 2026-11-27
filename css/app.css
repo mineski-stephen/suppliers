@@ -249,3 +249,185 @@ body.detail-open .detail { width: max(480px, 100% - 844px); margin-left: 24px; o
 .po-list { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .po-list .linkish { font-size: 13px; }
 .lines-loading { justify-content: center; font-weight: 600; color: var(--ink-2); }
+
+/* =============================================================================================
+   Pricing search (js/price.js), from the Price check demo. Every rule is scoped to the price views
+   ([data-view^="price-"]) or the "Searched before" dialog (.similar), so nothing reaches the search
+   screen. The peek (.popover.peek) is one card on the page body, so its rules stay global.
+   ============================================================================================= */
+/* ---- the form ------------------------------------------------------------------------------ */
+:is([data-view^="price-"], .similar) .compose-lede { margin: 6px 0 16px; }
+:is([data-view^="price-"], .similar) .depth-field select { max-width: 320px; }
+
+/* ---- working ------------------------------------------------------------------------------- */
+:is([data-view^="price-"], .similar) .working-what { margin: -4px 0 4px; overflow-wrap: anywhere; }
+:is([data-view^="price-"], .similar) .activity { list-style: none; margin: 6px 0 0; padding: 10px 12px; display: grid; gap: 4px; border-radius: var(--r); background: var(--surface-2);
+  font-size: 13px; color: var(--ink-2); max-height: 196px; overflow: hidden; }
+:is([data-view^="price-"], .similar) .activity:empty { display: none; }
+:is([data-view^="price-"], .similar) .activity li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is([data-view^="price-"], .similar) .activity li:first-child { color: var(--ink); font-weight: 600; }
+:is([data-view^="price-"], .similar) .activity li.is-warn { color: var(--warn); }
+:is([data-view^="price-"], .similar) .run-tally:empty { display: none; }
+:is([data-view^="price-"], .similar) .working-actions { justify-content: center; margin-top: 6px; }
+:is([data-view^="price-"], .similar) .loader.is-error .loader-art { background: var(--danger-soft); color: var(--danger); }
+:is([data-view^="price-"], .similar) .loader.is-error #stageLabel { color: var(--danger); }
+
+/* ---- a search ------------------------------------------------------------------------------ */
+:is([data-view^="price-"], .similar) .dim { color: var(--muted); }
+:is([data-view^="price-"], .similar) .small { font-size: 12.5px; }
+:is([data-view^="price-"], .similar) .strong { font-weight: 700; color: var(--ink); }
+:is([data-view^="price-"], .similar) .stack-sm { display: grid; gap: 6px; }
+:is([data-view^="price-"], .similar) .mini-head { font-size: 13px; font-weight: 800; color: var(--ink-2); }
+:is([data-view^="price-"], .similar) .card-head h2 { font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+:is([data-view^="price-"], .similar) .card-head .hint { margin-top: 2px; }
+:is([data-view^="price-"], .similar) .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+:is([data-view^="price-"], .similar) .price-result-head { align-items: flex-start; }
+:is([data-view^="price-"], .similar) .price-result-head .lede { overflow-wrap: anywhere; }
+:is([data-view^="price-"], .similar) .save-state { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+:is([data-view^="price-"], .similar) .save-state .i { width: 16px; height: 16px; }
+:is([data-view^="price-"], .similar) .save-state.is-ok { color: var(--ok); }
+:is([data-view^="price-"], .similar) .save-state.is-warn { color: var(--warn); }
+:is([data-view^="price-"], .similar) .save-state .btn, :is([data-view^="price-"], .similar) .save-state .linkish { font-weight: 700; }
+:is([data-view^="price-"], .similar) .version-field select { min-height: 38px; max-width: 360px; }
+
+/* The price: the figure and why to trust it, four tiles, the strip, then the summary and two quiet lists. */
+:is([data-view^="price-"], .similar) .price-card { display: grid; gap: 18px; }
+:is([data-view^="price-"], .similar) .price-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px 28px; align-items: center; }
+:is([data-view^="price-"], .similar) .price-big { font-size: clamp(32px, 5vw, 46px); font-weight: 800; letter-spacing: -.03em; line-height: 1.05; margin: 6px 0 8px; color: var(--ink); }
+:is([data-view^="price-"], .similar) .price-why { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--muted); }
+:is([data-view^="price-"], .similar) .stat-tiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, .8fr); gap: 10px; }
+:is([data-view^="price-"], .similar) .stat-tile { display: grid; gap: 2px; align-content: start; padding: 12px 14px; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line); min-width: 0; }
+:is([data-view^="price-"], .similar) .stat-label { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+:is([data-view^="price-"], .similar) .stat-value { font-size: 16px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is([data-view^="price-"], .similar) .stat-sub { font-size: 12px; color: var(--muted); }
+:is([data-view^="price-"], .similar) .price-summary { display: grid; gap: 6px; padding-top: 16px; border-top: 1px solid var(--line); }
+:is([data-view^="price-"], .similar) .price-summary p { font-size: 15px; line-height: 1.6; color: var(--ink-2); max-width: 75ch; }
+:is([data-view^="price-"], .similar) .price-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px 28px; }
+:is([data-view^="price-"], .similar) .price-list { display: grid; gap: 8px; align-content: start; }
+:is([data-view^="price-"], .similar) .price-list .mini-head { display: flex; align-items: center; gap: 6px; }
+:is([data-view^="price-"], .similar) .price-list .mini-head .i { width: 15px; height: 15px; }
+:is([data-view^="price-"], .similar) .price-list.is-warn .mini-head .i { color: var(--warn); }
+:is([data-view^="price-"], .similar) .price-list.is-plain .mini-head .i { color: var(--muted); }
+:is([data-view^="price-"], .similar) .price-list ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+:is([data-view^="price-"], .similar) .price-list li { position: relative; padding-left: 14px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+:is([data-view^="price-"], .similar) .price-list li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--line-2); }
+:is([data-view^="price-"], .similar) .price-list.is-warn li::before { background: var(--warn); }
+
+:is([data-view^="price-"], .similar) .strip-wrap { margin: 0; }
+:is([data-view^="price-"], .similar) .strip { display: block; width: 100%; height: auto; max-height: 90px; }
+:is([data-view^="price-"], .similar) .strip-band { fill: var(--brand-soft); }
+:is([data-view^="price-"], .similar) .strip-axis { stroke: var(--line-2); stroke-width: 2; }
+:is([data-view^="price-"], .similar) .strip-dot { fill: var(--surface); stroke: var(--ink-2); stroke-width: 2; }
+:is([data-view^="price-"], .similar) .strip-dot.is-checked { fill: var(--ink-2); }
+:is([data-view^="price-"], .similar) .strip-dot.is-out { opacity: .4; stroke-dasharray: 3 2; }
+:is([data-view^="price-"], .similar) .strip-mid { stroke: var(--brand); stroke-width: 3; stroke-linecap: round; }
+:is([data-view^="price-"], .similar) .strip-label { fill: var(--muted); font-size: 12px; font-family: var(--font), system-ui, sans-serif; }
+:is([data-view^="price-"], .similar) .strip-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+:is([data-view^="price-"], .similar) .strip-key { display: inline-flex; align-items: center; gap: 6px; }
+:is([data-view^="price-"], .similar) .key { display: inline-block; flex: none; }
+:is([data-view^="price-"], .similar) .key-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink-2); background: var(--surface); }
+:is([data-view^="price-"], .similar) .key-dot.is-checked { background: var(--ink-2); }
+:is([data-view^="price-"], .similar) .key-dot.is-out { opacity: .45; border-style: dashed; }
+:is([data-view^="price-"], .similar) .key-band { width: 16px; height: 10px; border-radius: 3px; background: var(--brand-soft); }
+:is([data-view^="price-"], .similar) .key-line { width: 3px; height: 12px; border-radius: 2px; background: var(--brand); }
+
+/* The listings: one line per listing; the details are in the peek. */
+:is([data-view^="price-"], .similar) .listings td { vertical-align: middle; }
+:is([data-view^="price-"], .similar) .listings td.pick { width: 34px; }
+:is([data-view^="price-"], .similar) .listings td.photo { width: 60px; padding-top: 6px; padding-bottom: 6px; }
+:is([data-view^="price-"], .similar) .listings tr.is-out td:not(.pick), :is([data-view^="price-"], .similar) .past tr.is-out td { opacity: .55; }
+:is([data-view^="price-"], .similar) .listings tr.is-out:hover td:not(.pick), :is([data-view^="price-"], .similar) .past tr.is-out:hover td { opacity: .85; }
+:is([data-view^="price-"], .similar) .listings .badge { white-space: nowrap; }
+:is([data-view^="price-"], .similar) .prod-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+:is([data-view^="price-"], .similar) .prod-line > a, :is([data-view^="price-"], .similar) .prod-line > span { overflow-wrap: anywhere; }
+:is([data-view^="price-"], .similar) .listings td.prod { min-width: 260px; }
+
+:is([data-view^="price-"], .similar) .thumb { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-sm); overflow: hidden;
+  background: var(--surface-2); border: 1px solid var(--line); }
+:is([data-view^="price-"], .similar) .thumb img { width: 100%; height: 100%; object-fit: contain; background: var(--surface); }
+:is([data-view^="price-"], .similar) .thumb-ph { width: 22px; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+
+.peek-btn { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--muted); cursor: help; }
+.peek-btn .i { width: 15px; height: 15px; }
+.peek-btn:hover, .peek-btn[aria-expanded="true"] { color: var(--ink); background: var(--surface-2); }
+.peek-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus); }
+/* The peek (patterns.md): a small card on --surface with --shadow-md, beside its row. */
+.popover.peek { width: 320px; max-width: calc(100vw - 16px); min-width: 0; padding: 10px 12px; box-shadow: var(--shadow-md);
+  font-size: 13px; line-height: 1.45; pointer-events: auto; }
+.popover.peek[hidden] { display: none; }
+.peek-why { font-weight: 700; color: var(--warn); margin-bottom: 6px; }
+.peek-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 0; }
+.peek-kv dt { color: var(--muted); font-weight: 600; }
+.peek-kv dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.peek-notes { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--ink-2); overflow-wrap: anywhere; }
+
+:is([data-view^="price-"], .similar) .suppliers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+:is([data-view^="price-"], .similar) .suppliers li { padding: 12px 0; border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
+:is([data-view^="price-"], .similar) .suppliers li:first-child { padding-top: 0; }
+:is([data-view^="price-"], .similar) .suppliers li:last-child { border-bottom: 0; padding-bottom: 0; }
+:is([data-view^="price-"], .similar) .sup-top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+:is([data-view^="price-"], .similar) .sup-contact { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; }
+:is([data-view^="price-"], .similar) .sup-contact .i { width: 14px; height: 14px; vertical-align: -2px; color: var(--muted); }
+:is([data-view^="price-"], .similar) .sup-contact span { overflow-wrap: anywhere; }
+
+:is([data-view^="price-"], .similar) .sources > summary { font-size: 12px; }
+:is([data-view^="price-"], .similar) .sources .run-line { margin-bottom: 10px; }
+:is([data-view^="price-"], .similar) .query-list, :is([data-view^="price-"], .similar) .source-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; }
+:is([data-view^="price-"], .similar) .source-list a, :is([data-view^="price-"], .similar) .query-list li { overflow-wrap: anywhere; }
+
+/* ---- saved searches ------------------------------------------------------------------------- */
+:is([data-view^="price-"], .similar) .saved-filter { display: flex; align-items: center; gap: 8px; max-width: 420px; margin: 0 0 14px; padding: 0 12px; border: 1px solid var(--line-2);
+  border-radius: var(--r); background: var(--surface); }
+:is([data-view^="price-"], .similar) .saved-filter:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); }
+:is([data-view^="price-"], .similar) .saved-filter input:focus { box-shadow: none; border: 0; }
+:is([data-view^="price-"], .similar) .saved-filter .i { width: 16px; height: 16px; color: var(--muted); flex: none; }
+:is([data-view^="price-"], .similar) .saved-filter input { flex: 1; min-width: 0; border: 0; background: none; padding: 10px 0; box-shadow: none; outline: none; }
+:is([data-view^="price-"], .similar) #savedBody > .hint { margin-bottom: 8px; }
+:is([data-view^="price-"], .similar) .saved-tbl td { vertical-align: middle; }
+:is([data-view^="price-"], .similar) .saved-tbl td.act { width: 1%; white-space: nowrap; text-align: right; }
+:is([data-view^="price-"], .similar) .saved-tbl td:first-child { min-width: 240px; }
+:is([data-view^="price-"], .similar) .loading-row { display: flex; align-items: center; gap: 10px; padding: 24px 4px; color: var(--ink-2); font-weight: 600; }
+
+/* "Searched before": the saved searches like the one asked for. */
+.similar { display: grid; gap: 0; }
+.similar-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.similar-item:last-child { border-bottom: 0; }
+.similar-text { display: grid; gap: 2px; min-width: 0; }
+.similar-text b { overflow-wrap: anywhere; }
+.similar-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---- phones -------------------------------------------------------------------------------- */
+@media (max-width: 899.98px) {
+  :is([data-view^="price-"], .similar) .price-hero { grid-template-columns: 1fr; }
+}
+@media (max-width: 719.98px) {
+  :is([data-view^="price-"], .similar) .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is([data-view^="price-"], .similar) .stat-value { white-space: normal; }
+  :is([data-view^="price-"], .similar) .listings td.pick, :is([data-view^="price-"], .similar) .listings td.photo { width: auto; }
+  :is([data-view^="price-"], .similar) .listings tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  :is([data-view^="price-"], .similar) .listings td.pick { grid-row: 1 / span 2; }
+  :is([data-view^="price-"], .similar) .listings td.photo { grid-row: 1 / span 2; }
+  :is([data-view^="price-"], .similar) .listings td:not(.pick):not(.photo) { grid-column: 3; }
+  :is([data-view^="price-"], .similar) .listings td.prod { min-width: 0; }
+  :is([data-view^="price-"], .similar) .saved-tbl td:first-child { min-width: 0; }
+  :is([data-view^="price-"], .similar) .saved-tbl td.act { text-align: left; padding-top: 6px; }
+  .similar-item { grid-template-columns: 1fr; }
+  .similar-actions { justify-content: flex-start; }
+}
+
+/* Pricing search's two views (New search, Saved searches): a short row of tabs, not sticky. */
+.price-tabs { position: static; max-width: 420px; margin: 0 auto 16px; }   /* centred: the same place on both views */
+.price-tabs .i { width: 16px; height: 16px; }
+
+/* Pricing search's spacing in Suppliers' page (1.6.1). The demo's form had nothing above it; here the
+   New search / Saved searches tabs sit at the top of both views, at the same height, with the same
+   room under the top bar as Settings' heading. The link in the form's intro stays inline text. */
+.view[data-view="price-form"].active, .view[data-view="price-saved"].active { padding-top: 24px; }
+[data-view="price-saved"] .page-head { padding-top: 4px; }
+[data-view="price-form"] .compose-lede .linkish { display: inline; }
+
+/* Pricing search's form: Clear beside Research price (1.6.4); stacked full width on phones, like the base's compose-bar. */
+[data-view="price-form"] .compose-actions { display: flex; gap: 8px; }
+@media (max-width: 640px) { [data-view="price-form"] .compose-actions { flex-direction: column-reverse; } }

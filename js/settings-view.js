@@ -7,10 +7,11 @@
 import * as settings from "./settings.js";
 import { cfg, isServiceUrl, localPage } from "./settings.js";
 import * as auth from "./auth.js";
-import { larkService, ceService, onAnyService } from "./net.js";
-import { RULES, ENV_LABEL, SERVICES } from "./config.js";
+import { larkService, ceService, priceService, onAnyService } from "./net.js";
+import { RULES, ENV_LABEL, SERVICES, LARK } from "./config.js";
+import * as saved from "./saved.js";
 import { dayLabel } from "./rows.js";
-import { $, h, ic, initTheme, radioKeys, toast, fmt } from "./ui.js";
+import { $, h, ic, initTheme, radioKeys, toast, fmt, busy } from "./ui.js";
 
 const sessionLine = () => `Logged in until ${fmt.time(auth.endsAt())} · ${fmt.duration(auth.msLeft())} left`;
 const initials = (name) => (name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
@@ -86,7 +87,8 @@ export function createSettingsView(ctx) {
         h("span", { class: "status-text" }, h("b", null, "Procurement table"),
           h("span", null, t.error ? t.error : `${t.app} · ${t.table}`)),
         t.url ? h("a", { class: "btn btn-sm btn-ghost", href: t.url, target: "_blank", rel: "noopener" }, "Open in Lark", ic("external")) : null),
-      linesItem());
+      linesItem(),
+      priceItem());
     const notes = d.notes || [];
     $("#schemaBox").hidden = !notes.length;
     $("#schemaList").replaceChildren(...notes.map((n) => h("li", null, n)));
@@ -111,6 +113,46 @@ export function createSettingsView(ctx) {
         onclick: () => { ctx.reloadLines(); paintConnections(); } }, l.state === "ok" ? "Read again" : "Try again") : null);
   }
 
+  /** Pricing search's service (the price research service). */
+  function priceItem() {
+    const s = priceService.status;
+    const [tone, text] = {
+      unknown: ["", "Not checked yet"],
+      waking: ["is-warn", "Checking…"],
+      awake: ["is-ok", `Awake${s.version ? ` · v${s.version}` : ""}`],
+      down: ["is-err", `Unreachable (${s.detail || "no answer"})`],
+      blocked: ["is-err", "Blocked by an ad blocker or privacy extension in this browser"],
+      outdated: ["is-warn", `Out of date (${s.detail}). Ask the admin to update it.`],
+      unset: ["", "Not set (SERVICES.price in js/config.js)"],
+    }[s.state] || ["", ""];
+    const over = cfg().overrides.some((o) => o.startsWith("Price research")) ? " (test address from the page link; ?reset goes back)" : "";
+    return h("li", null, h("span", { class: `dot ${tone}`.trim() }),
+      h("span", { class: "status-text" }, h("b", null, "Pricing search"), h("span", null, `${text}${priceService.host() ? ` · ${priceService.host()}` : ""}${over}`)),
+      h("button", { type: "button", class: "btn btn-sm", onclick: () => { priceService.wake({ force: true }); paintConnections(); paintPriceTable(); } },
+        s.state === "awake" ? "Check again" : "Wake up"));
+  }
+
+  /** Pricing search's saved searches table: is it ready, and add the missing columns. */
+  let asked = 0;
+  async function paintPriceTable() {
+    const text = $("#priceTableStatus"), setup = $("#priceTableSetup");
+    setup.hidden = true;
+    if (!auth.currentToken()) { text.textContent = "Log in to check the table."; return; }
+    const n = ++asked;
+    text.textContent = "Checking the table…";
+    try {
+      if (!priceService.isFresh()) await priceService.wake();
+      if (n !== asked) return;
+      if (!saved.available()) { text.textContent = "Saved searches are off on the price research service: it needs the Lark login check on, and version 0.7.0 or later."; return; }
+      const t = await saved.tableStatus();
+      if (n !== asked) return;
+      text.textContent = t.ready ? "Ready: the table has every column the service writes." : `Missing ${t.missing.length === 1 ? "a column" : `${t.missing.length} columns`}: ${t.missing.join(", ")}.`;
+      setup.hidden = t.ready;
+    } catch (e) {
+      if (n === asked) text.textContent = e.userMessage || "The table couldn't be checked. Try again.";
+    }
+  }
+
   function paint() { paintAccount(); paintPrices(); paintConnections(); }
 
   function show() {
@@ -120,6 +162,7 @@ export function createSettingsView(ctx) {
     $("#proxyInput").placeholder = SERVICES.lark.urls[0];
     if (!larkService.isFresh()) larkService.wake();   // retry on open
     paint();
+    paintPriceTable();   // wakes the price research service too
   }
 
   function mount() {
@@ -166,6 +209,21 @@ export function createSettingsView(ctx) {
       ctx.refresh();
     });
     $("#clearLocal").addEventListener("click", () => ctx.clearLocal());
+    $("#priceTableLark").href = LARK.searchesTable;
+    $("#priceTableSetup").addEventListener("click", async () => {
+      const btn = $("#priceTableSetup");
+      busy(btn, true, "Adding…");
+      try {
+        const t = await saved.setUpTable();
+        busy(btn, false);
+        toast(t.added.length ? `Added ${fmt.plural(t.added.length, "column")} to the table${t.renamed ? ", and named its first column Item" : ""}.` : "The table already had every column.", { type: "success" });
+        paintPriceTable();
+      } catch (e) {
+        busy(btn, false);
+        toast(e.userMessage || "The columns couldn't be added. Try again.", { type: "error" });
+      }
+    });
+    priceService.on(() => { if (document.body.dataset.view === "settings") paintConnections(); });
     onAnyService(() => { if (document.body.dataset.view === "settings") paintConnections(); });
   }
 

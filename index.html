@@ -11,7 +11,7 @@
   <!-- Where this page may send data: itself and the hosted connection service (a local address
        too, for testing on this computer). A login token can't go anywhere else. Search runs in
        the page (js/vendor/orama.js), so no script comes from a CDN. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://lark-proxy.stephen-lin.workers.dev https://lark-proxy-dwiw.onrender.com https://anthropic-ce.stephen-lin.workers.dev http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://lark-proxy.stephen-lin.workers.dev https://lark-proxy-dwiw.onrender.com https://anthropic-ce.stephen-lin.workers.dev https://anthropic-price-service.stephen-lin.workers.dev http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Suppliers · Mineski</title>
   <meta name="description" content="Suppliers finds past procurement requests, suppliers and prices in Mineski's Lark Base.">
   <meta name="theme-color" content="#F7F3F5" media="(prefers-color-scheme: light)">
@@ -34,7 +34,9 @@
       var files = ["js/config.js", "js/errors.js", "js/icons.js", "js/ui.js", "js/tables.js", "js/settings.js", "js/net.js",
                    "js/session.js", "js/auth.js", "js/schema.js", "js/rows.js", "js/cache.js", "js/query.js", "js/vendor/orama.js", "js/search.js", "js/lines.js",
                    "js/present.js", "js/searchbar.js", "js/filters.js", "js/results.js", "js/detail.js", "js/carousel.js",
-                   "js/settings-view.js", "js/app.js"];
+                   "js/settings-view.js", "js/stats.js", "js/similar.js", "js/local.js", "js/price-format.js", "js/ndjson.js",
+                   "js/peek.js", "js/saved.js", "js/price-form.js", "js/price-working.js", "js/price-result.js",
+                   "js/price-saved-view.js", "js/price.js", "js/app.js"];
       var map = { imports: {} };
       files.forEach(function (f) { map.imports[new URL(f, location.href).href] = new URL(f + "?v=" + v, location.href).href; });
       document.write('<link rel="stylesheet" href="css/theme.css?v=' + v + '">');
@@ -44,6 +46,7 @@
       // Developers only: ?preview on this computer runs on tests/fixture.json (made-up records), with Lark simulated.
       if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]preview(&|=|$)/.test(location.search)) {
         document.write('<script src="tests/preview-shim.js?v=' + v + '"><\/script>');
+        document.write('<script src="tests/price-preview-shim.js?v=' + v + '"><\/script>');   // Pricing search: ?preview=price-slow and the rest
       }
     })();
   </script>
@@ -63,6 +66,7 @@
       <a class="override-badge" id="overrideBadge" href="#/settings" hidden>Overridden</a>
       <nav class="nav" aria-label="Main">
         <a href="#/" data-nav="search" id="searchLink" hidden>Search</a>
+        <a href="#/price" data-nav="price" id="priceLink" hidden>Pricing search</a>
         <a href="#/settings" data-nav="settings" class="nav-icon" aria-label="Settings" title="Settings"><span class="i" data-icon="gear" aria-hidden="true"></span></a>
       </nav>
       <a class="session-pill" id="sessionPill" href="#/settings" hidden>
@@ -179,6 +183,107 @@
       </div>
     </section>
 
+    <!-- Pricing search (js/price.js): today's market price of an item, from the price research service. -->
+    <section class="view view-busy" data-view="price-loading">
+      <span class="spinner" aria-hidden="true"></span>
+      <p>Opening the saved search…</p>
+    </section>
+
+    <!-- Pricing search 1. The task: what to price ------------------------------------------------------------ -->
+    <section class="view" data-view="price-form" aria-labelledby="composeTitle">
+      <div class="mid compose">
+        <nav class="tabs price-tabs" aria-label="Pricing search">
+          <a class="tab" href="#/price" aria-current="page"><span class="i" data-icon="search" aria-hidden="true"></span> New search</a>
+          <a class="tab" href="#/price/saved"><span class="i" data-icon="clock" aria-hidden="true"></span> Saved searches</a>
+        </nav>
+        <div class="banner callout callout-warn" id="svcNote" role="status" hidden>
+          <span class="i" data-icon="alert" aria-hidden="true"></span>
+          <div id="svcNoteText"></div>
+          <button type="button" class="btn btn-sm" id="svcRetry">Check again</button>
+        </div>
+        <h1 class="sr-only" id="composeTitle">Pricing search</h1>
+        <p class="lede compose-lede">Run a pricing research for a specified item. This will use up Mineski's Anthropic credits.</p>
+        <form class="card hero-card stack" id="checkForm" novalidate>
+          <label class="field">
+            <span>Item or service</span>
+            <input type="text" id="name" maxlength="200" autocomplete="off" spellcheck="true" placeholder="e.g. monoblock chair, LED wall rental, event emcee">
+          </label>
+          <label class="field">
+            <span>Details <em>(optional)</em></span>
+            <textarea id="details" rows="3" maxlength="1000" placeholder="Brand, model, size, colour, specs, what's included…"></textarea>
+          </label>
+          <label class="field depth-field">
+            <span>Depth</span>
+            <select id="depth"></select>
+            <small id="depthHint" aria-live="polite"></small>
+          </label>
+        </form>
+        <div class="compose-bar">
+          <p class="hint" id="composeHint" aria-live="polite"></p>
+          <div class="compose-actions">
+            <button type="button" class="btn btn-ghost btn-lg" id="clearBtn">Clear</button>
+            <button type="submit" form="checkForm" class="btn btn-primary btn-lg" id="goBtn" disabled>
+              <span class="i" data-icon="search" aria-hidden="true"></span> <span class="label">Research price</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing search 2. Working: real stages, honest time, Cancel keeps the request -------------------------- -->
+    <section class="view" data-view="price-working" aria-labelledby="stageLabel">
+      <div class="loader big" id="bigLoader">
+        <div class="loader-art" aria-hidden="true"><span class="i" data-icon="search" id="loaderIcon"></span></div>
+        <h2 id="stageLabel" aria-live="polite">Searching the web…</h2>
+        <p class="loader-sub" id="stageSub"></p>
+        <p class="hint working-what" id="workingWhat"></p>
+        <ul class="stages" id="stages"></ul>
+        <ul class="activity" id="activity" aria-label="What it's doing"></ul>
+        <p class="hint run-tally" id="runTally"></p>
+        <div class="row working-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="cancelBtn">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" id="retryBtn" hidden><span class="i" data-icon="refresh" aria-hidden="true"></span> <span class="label">Try again</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" id="editBtn" hidden>Change the request</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing search 3. A search: the price, listings, suppliers, past costings, sources --------------------- -->
+    <section class="view view-result" data-view="price-result" aria-labelledby="resultTitle">
+      <div class="page-head price-result-head">
+        <div>
+          <a class="back" href="#/price" id="resultBack"><span class="i" data-icon="arrowLeft" aria-hidden="true"></span> <span id="resultBackLabel">New search</span></a>
+          <h1 id="resultTitle"></h1>
+          <p class="lede sm" id="resultMeta"></p>
+          <p class="save-state" id="saveState" role="status" hidden></p>
+        </div>
+        <div class="page-tools">
+          <label class="version-field" id="versionField" hidden><span class="sr-only">Version</span><select id="versionSel"></select></label>
+          <button type="button" class="btn" id="updateBtn" hidden><span class="i" data-icon="refresh" aria-hidden="true"></span> <span class="label">Update price</span></button>
+        </div>
+      </div>
+      <div class="stack" id="resultMain"></div>
+    </section>
+
+    <!-- Pricing search 4. Saved searches: every search anyone ran (the shared Lark table) -------------------------- -->
+    <section class="view" data-view="price-saved" aria-labelledby="savedTitle">
+      <nav class="tabs price-tabs" aria-label="Pricing search">
+        <a class="tab" href="#/price"><span class="i" data-icon="search" aria-hidden="true"></span> New search</a>
+        <a class="tab" href="#/price/saved" aria-current="page"><span class="i" data-icon="clock" aria-hidden="true"></span> Saved searches</a>
+      </nav>
+      <div class="page-head">
+        <div>
+          <h1 id="savedTitle">Saved searches</h1>
+        </div>
+        <div class="page-tools">
+          <a class="btn btn-ghost" id="savedLark" target="_blank" rel="noopener noreferrer"><span class="i" data-icon="external" aria-hidden="true"></span> <span class="label">Open in Lark</span></a>
+          <button type="button" class="btn" id="savedRefresh"><span class="i" data-icon="refresh" aria-hidden="true"></span> <span class="label">Refresh</span></button>
+        </div>
+      </div>
+      <label class="saved-filter"><span class="sr-only">Find a saved search</span><span class="i" data-icon="search" aria-hidden="true"></span><input type="search" id="savedFilter" placeholder="Find a saved search" autocomplete="off"></label>
+      <div id="savedBody"></div>
+    </section>
+
     <!-- Settings --------------------------------------------------------------------------->
     <section class="view view-settings" data-view="settings" aria-labelledby="settingsTitle">
       <div class="page-head"><div><h1 id="settingsTitle">Settings</h1><p class="lede sm">Saved in this browser only.</p></div></div>
@@ -229,6 +334,16 @@
               <button type="button" class="btn btn-ghost" id="proxyReset">Use the hosted service</button>
             </div>
           </details>
+        </section>
+
+        <section class="card set-card" aria-labelledby="priceTableTitle">
+          <h2 id="priceTableTitle">Saved searches table</h2>
+          <p class="set-sub">Pricing search keeps every search in this Lark table, for the whole team. The price research service writes it; it holds internal costings, not for clients.</p>
+          <p class="set-sub" id="priceTableStatus">Log in to check the table.</p>
+          <div class="row">
+            <button type="button" class="btn" id="priceTableSetup" hidden><span class="i" data-icon="plus" aria-hidden="true"></span> <span class="label">Add the missing columns</span></button>
+            <a class="btn btn-ghost" id="priceTableLark" target="_blank" rel="noopener noreferrer"><span class="i" data-icon="external" aria-hidden="true"></span> <span class="label">Open in Lark</span></a>
+          </div>
         </section>
 
         <section class="card set-card" aria-labelledby="localTitle">

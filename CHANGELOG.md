@@ -9,6 +9,57 @@ or links stop working), add an entry here with the same number and the date,
 and say what changed in the team's words. `npm run check:shell` fails if the
 two numbers differ.
 
+## 1.6.5 · Nov 27, 2026
+
+- Pricing search: the form's first field is now labelled **Item or service** (was "What to price").
+
+## 1.6.4 · Nov 27, 2026
+
+- Pricing search: the form empties once a search is accepted, ready for the next item. If the
+  search fails, **Change the request** still puts it back.
+- A **Clear** button beside **Research price** empties the form.
+- "How deep" is now **Depth**, on the form and in the Update price dialog.
+
+## 1.6.3 · Nov 27, 2026
+
+- Pricing search: pressing **Research price** first asks "Use Anthropic credits?". The search uses
+  up the company's Anthropic credits and may stop if the company runs out; it only starts after
+  **Continue**. The Update price dialog says the same.
+
+## 1.6.2 · Nov 27, 2026
+
+- Market price is now called **Pricing search** (the top bar, the page titles, Settings and the README).
+- Its form says what a search does in one line: it runs pricing research for an item and uses
+  Mineski's Anthropic credits. The "Type what you want priced." hint is gone; the button still waits
+  for a name.
+- Saved searches no longer has a line under its title.
+
+## 1.6.1 · Nov 27, 2026
+
+- Market price's spacing fits Suppliers: the New search / Saved searches tabs have room under the
+  top bar and sit in the same place on both views, and the Saved searches heading no longer leaves
+  a gap below them.
+- Opening Saved searches straight from a link no longer says they're unavailable while the price
+  research service is still waking up: the list shows once it answers.
+
+## 1.6.0 · Nov 27, 2026
+
+- New: **Market price** in the top bar. Name an item or service and it finds today's market price
+  in the Philippines from real listings, each checked against its page, with suppliers to contact
+  and what Mineski paid before. Every search is saved for the team under **Saved searches**, with
+  versions by date and a warning when something similar was already searched. This is the Price
+  check demo, moved into Suppliers.
+- New: **Check today's price** on a record and on a CE line item opens Market price with the item's
+  name filled in (only the name: never the supplier or bank details).
+- Settings has a **Saved searches table** card (is the table ready, add its missing columns) and
+  shows the price research service under Connections.
+
+## 1.5.4 · Nov 27, 2026
+
+- Groundwork for Market price (Price check moving into Suppliers). Nothing changes on screen
+  yet: the price research service's address, its rules and the saved searches table are set up,
+  and the page may now talk to that service. It is only contacted once Market price arrives.
+
 ## 1.5.3 · Nov 13, 2026
 
 - On a line item card, the project name and the category swap places: the project now sits at

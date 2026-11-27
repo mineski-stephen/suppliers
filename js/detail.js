@@ -5,7 +5,10 @@
  * A CE line item (the Line Items tab) gets its own groups: the line, the project, where it's from
  * in the CE, and what was actually paid (each purchase order number searches the records).
  *
- * ctx: { S, prefs() -> { rate, show }, close(), searchFor(text) }.
+ * "Check today's price" opens Pricing search with the item's name only: never the supplier, its bank
+ * details or the project's client.
+ *
+ * ctx: { S, prefs() -> { rate, show }, close(), searchFor(text), checkPrice(name) }.
  */
 import { $, h, ic, copyText, toast, copyable, reduceMotion } from "./ui.js";
 import { dayLabel, dateTimeLabel } from "./rows.js";
@@ -145,6 +148,14 @@ export function createDetail(ctx) {
 
   /** Draw the open record, or close the panel: it slides out the way it came in (instant: at once,
    *  e.g. when the login ends and nothing may stay on screen). */
+  /** Pricing search for this item: its name only goes to the form. */
+  function priceButton(name) {
+    const text = String(name || "").trim();
+    if (!text || !ctx.checkPrice) return null;
+    return h("button", { type: "button", class: "linkish", title: "Find today's market price of this item",
+      onclick: () => ctx.checkPrice(text) }, ic("search"), "Check today's price");
+  }
+
   function render({ instant = false } = {}) {
     const row = S.open ? S.byId.get(S.open) || S.lineById.get(S.open) || null : null;
     if (!row) {
@@ -177,7 +188,8 @@ export function createDetail(ctx) {
         h("h2", { class: "detail-title", id: "detailTitle" }, row.particular || row.item || "No particular"),
         h("div", { class: "detail-meta" },
           row.project_code ? copyable(row.project_code, { cls: "code", label: "project code" }) : null,
-          lineBadge(row)),
+          lineBadge(row),
+          priceButton(row.particular || row.item)),
         ...lineGroups(row));
       body.scrollTop = changed ? 0 : keep;
       return;
@@ -187,7 +199,8 @@ export function createDetail(ctx) {
       h("div", { class: "detail-meta" },
         row["Request No."] ? copyable(row["Request No."], { cls: "code", label: "request number" }) : null,
         statusBadge(row.Status),
-        url ? h("a", { class: "linkish", href: url, target: "_blank", rel: "noopener" }, "Open in Lark", ic("external")) : null),
+        url ? h("a", { class: "linkish", href: url, target: "_blank", rel: "noopener" }, "Open in Lark", ic("external")) : null,
+        priceButton(row["Particulars_Item"])),
       ...GROUPS.map((g) => {
         const fields = g.fields.map((f) => fieldNode(row, f)).filter(Boolean);
         // The saved copy has no bank details: say they're coming instead of leaving them out silently.

@@ -119,12 +119,33 @@ function run() {
     const proxies = [...(((config.match(/lark:\s*\{\s*urls:\s*\[([^\]]*)\]/) || [])[1] || "").matchAll(/"([^"]+)"/g))].map((m) => m[1]);
     // The line item service (SERVICES.ce, the Line Items tab) is the one other address allowed.
     const ceUrls = [...(((config.match(/ce:\s*\{\s*urls:\s*\[([^\]]*)\]/) || [])[1] || "").matchAll(/"([^"]+)"/g))].map((m) => m[1]);
+    // And the price research service (SERVICES.price, Pricing search).
+    const priceUrls = [...(((config.match(/price:\s*\{\s*urls:\s*\[([^\]]*)\]/) || [])[1] || "").matchAll(/"([^"]+)"/g))].map((m) => m[1]);
     ok(/default-src 'self'/.test(csp), "CSP default-src is 'self'");
-    ok(proxies.length > 0 && connect.every((s) => s === "'self'" || proxies.includes(s) || ceUrls.includes(s) || s === "http://127.0.0.1:*"),
-       `connect-src lists only 'self', the proxies (${proxies.join(", ") || "none found in config.js"}), the line item service (${ceUrls.join(", ") || "none"}) and http://127.0.0.1:* (has: ${connect.join(" ")})`);
+    ok(proxies.length > 0 && connect.every((s) => s === "'self'" || proxies.includes(s) || ceUrls.includes(s) || priceUrls.includes(s) || s === "http://127.0.0.1:*"),
+       `connect-src lists only 'self', the proxies (${proxies.join(", ") || "none found in config.js"}), the line item service (${ceUrls.join(", ") || "none"}), the price service (${priceUrls.join(", ") || "none"}) and http://127.0.0.1:* (has: ${connect.join(" ")})`);
     ok(proxies.every((p) => connect.includes(p)), "connect-src lists every proxy in SERVICES.lark.urls");
     ok(ceUrls.every((p) => connect.includes(p)), "connect-src lists the line item service in SERVICES.ce.urls");
+    ok(priceUrls.length > 0 && priceUrls.every((p) => connect.includes(p)), "connect-src lists every SERVICES.price.urls entry");
     ok(!/cdn\.|jsdelivr|unpkg/.test(csp) && !/<script[^>]+src="https?:/.test(html), "no script from a CDN");
+  }
+
+  console.log("Pricing search");
+  {
+    // The price statistics must be the service's own, byte for byte (the page and the service agree on the price).
+    const svcStats = join(ROOT, "..", "tech", "anthropic-price-service", "src", "stats.js");
+    if (existsSync(svcStats)) ok(readFileSync(join(ROOT, "js", "stats.js"), "utf8") === readFileSync(svcStats, "utf8"), "js/stats.js is identical to tech/anthropic-price-service/src/stats.js");
+    else ok(true, "js/stats.js: the service folder isn't beside this one, so it isn't compared");
+    // The page never calls a model API: the key lives only in the price research service.
+    const js = readdirSync(join(ROOT, "js")).filter((f) => f.endsWith(".js")).map((f) => [f, readFileSync(join(ROOT, "js", f), "utf8")]);
+    const model = js.filter(([, src]) => /api\.anthropic\.com|anthropic-version|x-api-key|api\.openai\.com|generativelanguage\.googleapis/i.test(src)).map(([f]) => f);
+    ok(!model.length && !/api\.anthropic\.com/.test(csp), model.length ? `a model API is called from ${model.join(", ")}` : "the page never calls a model API");
+    ok(/img-src 'self' data: https:;/.test(csp), "img-src stays 'self' data: https: (product photos)");
+    const listed = new Set(importMapFiles(html));
+    const price = ["js/stats.js", "js/similar.js", "js/local.js", "js/price-format.js", "js/ndjson.js", "js/peek.js", "js/saved.js",
+      "js/price-form.js", "js/price-working.js", "js/price-result.js", "js/price-saved-view.js", "js/price.js"];
+    const missing = price.filter((f) => !listed.has(f));
+    ok(!missing.length, missing.length ? `Pricing search modules not in the import map: ${missing.join(", ")}` : "every Pricing search module is in the import map");
   }
   ok(/<title>Suppliers · Mineski<\/title>/.test(html), "the title is “Suppliers · Mineski”");
 

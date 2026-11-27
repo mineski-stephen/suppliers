@@ -3,7 +3,8 @@
  * the address bar, and the wiring between the views (each view is a module of its own:
  * searchbar.js, filters.js, results.js, detail.js, carousel.js, settings-view.js).
  *
- * Routes: #/ search · #/r/<record id> a record open beside the results · #/settings.
+ * Routes: #/ search · #/r/<record id> a record open beside the results · #/settings ·
+ * #/price… Pricing search (js/price.js owns its views; it sits behind the same login gate).
  * The search itself lives in the query string (?q=…&tab=…), in the old page's format, so
  * a link someone shared opens the same view (after they log in).
  *
@@ -23,7 +24,7 @@ import { APP, ENV_LABEL, LARK, RULES, UNIVERSE, tableLinks } from "./config.js";
 import { $, $$, h, ic, fillIcons, toast, fmt, store, recall, sleep, closeMenu } from "./ui.js";
 import * as settings from "./settings.js";
 import { cfg } from "./settings.js";
-import { larkService, ceService, ceGet, onAnyService, blockedHosts, describe, lark, unreachable } from "./net.js";
+import { larkService, ceService, ceGet, onAnyService, blockedHosts, describe, lark, unreachable, setPriceTokenSource } from "./net.js";
 import { isDeadToken, LarkError } from "./errors.js";
 import * as auth from "./auth.js";
 import { loadFields, loadRecords, parseBaseLink } from "./tables.js";
@@ -39,6 +40,7 @@ import { createResults } from "./results.js";
 import { createDetail } from "./detail.js";
 import { createCarousel } from "./carousel.js";
 import { createSettingsView } from "./settings-view.js";
+import { createPrice } from "./price.js";
 
 const KEY = { theme: "suppliers.theme", view: "suppliers.view" };
 // What "Clear local data" forgets (never the login or the theme): the settings and the saved copies of
@@ -115,6 +117,8 @@ const ctx = {
   setLineFilters: (patch) => setLineFilters(patch),
   resetLineFilters: () => setLineFilters(defaultLineFilters()),
   lineChoices: (col, blank) => lineChoices(S.lines, col, blank),
+  // "Check today's price" on a record: Pricing search, with the item's name only (never supplier or bank details).
+  checkPrice: (name) => { price.prefill(name); location.hash = "#/price"; },
 };
 const bar = createSearchBar(ctx);
 const filters = createFilters(ctx);
@@ -122,11 +126,15 @@ const results = createResults(ctx);
 const detail = createDetail(ctx);
 const carousel = createCarousel(ctx);
 const settingsView = createSettingsView(ctx);
+// Pricing search calls its service as the person (the same Lark token as every other call).
+setPriceTokenSource(() => auth.token());
+const price = createPrice({ active: () => S.view === "price", checkLogin: () => { if (!auth.currentToken()) onRoute(); } });
 
 /* ======================= routes ======================= */
 function parseRoute() {
   const hash = location.hash || "#/";
   if (/^#\/settings\b/.test(hash)) return { view: "settings", open: null };
+  if (/^#\/price\b/.test(hash)) return { view: "price", open: null };
   const m = hash.match(/^#\/r\/([^/?#]+)/);
   return { view: "search", open: m ? decodeURIComponent(m[1]) : null };
 }
@@ -136,6 +144,7 @@ function onRoute() {
   const wasOpen = S.open;
   if (r.view === "settings") S.view = "settings";
   else if (!auth.currentToken()) { S.view = "login"; S.returnTo = location.hash || "#/"; }
+  else if (r.view === "price") S.view = "price";
   else { S.view = "search"; S.open = r.open; }
   if (S.view === "search" && S.open && S.rows && !knownRecord(S.open)) {
     toast(isLineId(S.open) ? "That CE line item isn't available here, or your account can't see it."
@@ -144,6 +153,7 @@ function onRoute() {
     history.replaceState(null, "", `${location.pathname}${location.search}#/`);
   }
   render();
+  if (S.view === "price") price.route(location.hash);
   if (S.view === "search" && S.open !== wasOpen) afterOpenChange(wasOpen);
   if (auth.currentToken() && !S.rows && !S.loading && !S.loadError) load();
   if (S.view === "settings") window.scrollTo(0, 0);
@@ -182,13 +192,14 @@ function closeRecord() {
 
 /* ======================= rendering ======================= */
 function pageTitle() {
+  if (S.view === "price") return `${price.title()} · ${APP.name}`;
   const row = S.view === "search" ? recordOf(S.open) : null;
   if (row) return `${(row.$line ? row.particular : row["Particulars_Item"]) || "Record"} · ${APP.name}`;
   return `${{ login: "Log in", busy: "Logging in", settings: "Settings", search: "Search" }[S.view]} · ${APP.name}`;
 }
 
 function render() {
-  for (const v of $$(".view")) v.classList.toggle("active", v.dataset.view === S.view);
+  for (const v of $$(".view")) v.classList.toggle("active", v.dataset.view === S.view || (S.view === "price" && v.dataset.view === price.view()));
   document.body.dataset.view = S.view;
   document.title = pageTitle();
   renderHeader();
@@ -213,6 +224,7 @@ function renderHeader() {
   $("#sessionPill").hidden = !signedIn;
   $("#meLink").hidden = !signedIn;
   $("#searchLink").hidden = !signedIn;
+  $("#priceLink").hidden = !signedIn;
   for (const a of $$(".nav a")) {
     if (a.dataset.nav === S.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }

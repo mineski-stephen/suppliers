@@ -8,12 +8,15 @@
  *   http://127.0.0.1:9125/?lark=http://127.0.0.1:8001     (?reset clears it)
  * or under Settings > Advanced. Both work only on a local page and show a red badge.
  *   http://127.0.0.1:9125/?ce=http://127.0.0.1:8002       the line-item service (Line Items tab)
- * Preview mode (?preview, local page only) runs on tests/fixture.json, a made-up sample.
+ *   http://127.0.0.1:9125/?price=http://127.0.0.1:8003    the price research service (Pricing search)
+ * Preview mode (?preview, local page only) runs on tests/fixture.json, a made-up sample. On the
+ * Pricing search views it replays tests/price-fixtures/ (?preview=price-slow, =price-error,
+ * =price-empty and =price-login show the other states).
  */
 
 /* version: bump it with every release and add an entry to CHANGELOG.md (newest first, same number).
    The top bar shows it beside the name. */
-export const APP = { name: "Suppliers", key: "suppliers", version: "1.5.3", env: "live" };   // env: "live" | "test"
+export const APP = { name: "Suppliers", key: "suppliers", version: "1.6.5", env: "live" };   // env: "live" | "test"
 export const ENV_LABEL = APP.env === "test" ? "Test copy" : "";   // display only, never a gate
 
 export const SERVICES = {   // hosted defaults; `min` and `headers` are checked on every wake
@@ -27,6 +30,11 @@ export const SERVICES = {   // hosted defaults; `min` and `headers` are checked 
   // Lark proxy above is on its Render backup. Must be in index.html's connect-src.
   ce: { urls: ["https://anthropic-ce.stephen-lin.workers.dev"],
         service: "anthropic-ce", min: "1.2.0", headers: ["Authorization"] },
+  // Pricing search: the price research service (tech/anthropic-price-service, Cloudflare Workers), which
+  // holds the Anthropic key and checks the Lark login. Woken only when a Pricing search view opens.
+  // Suppliers' addresses must be in its ALLOWED_ORIGINS. Must be in index.html's connect-src.
+  price: { urls: ["https://anthropic-price-service.stephen-lin.workers.dev"],
+           service: "price-research", min: "0.7.0", headers: ["Content-Type", "Authorization"] },
 };
 
 // The same Lark app as Fetch and Polaris; the Lark proxy holds its secret. Every address
@@ -37,6 +45,9 @@ export const LARK = {
   api: "https://open.larksuite.com/open-apis",
   authorize: "https://accounts.larksuite.com/open-apis/authen/v1/authorize",
   tzOffsetMinutes: 480,   // dates are shown as Lark's Base shows them: Manila / Singapore time (UTC+8)
+  // Pricing search's saved searches table, for the "Open in Lark" links (the service's SEARCHES_TABLE_ID).
+  // The service writes it; the page never calls Lark for searches.
+  searchesTable: "https://mineskiglobal.sg.larksuite.com/base/NP7TbjwHNaTyLOsWafelN9wNgEd?table=tblYUSBGnqwDp0PN",
 };
 
 // One Lark link per table, exactly as copied from the address bar. The table is read in
@@ -66,6 +77,25 @@ export const RULES = {
   linesPage: 2000,             // CE line items read per request (the service's most)
   chunk: 100,                  // results drawn at a time ("Show more")
   staleAfterMs: 30 * 60000,    // coming back to the tab after this long refreshes quietly
+};
+
+// Pricing search (js/price.js). Kept apart from RULES, whose staleAfterMs and chunk mean other things.
+export const PRICE = {
+  // How deep to search. The service picks the model for each (its GET / says which).
+  // estimateMs: until this browser has timings of its own. cost: before measuring, except Quick.
+  depths: [
+    { id: "quick", label: "Quick", estimateMs: 40000, cost: "about US$0.05-0.15",
+      hint: "A few searches; sellers' own pages opened so prices are checked. Good for common items." },
+    { id: "standard", label: "Standard", estimateMs: 120000, cost: "about US$0.20-0.60",
+      hint: "Wider searches and more pages, marketplaces included." },
+    { id: "thorough", label: "Thorough", estimateMs: 240000, cost: "about US$1-3",
+      hint: "The deepest search. For services and rare items." },
+  ],
+  defaultDepth: "quick",
+  outliersFrom: 5,            // unusually high or low prices are set aside from this many listings up
+  staleMonths: 12,            // offers older than this are marked old
+  similarFrom: 0.75,          // how alike two names must be to warn that it was searched before (0-1)
+  savedFreshMs: 60000,        // the saved searches list is read again after this long
 };
 
 /** The table links in force for this environment ("" for a test copy that isn't set up yet). */

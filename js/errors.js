@@ -110,3 +110,34 @@ export function incompatible(info, def) {
   }
   return "";
 }
+
+// ---- Pricing search (the price research service) ---------------------------------------
+/* The price service words its own refusals for people ({ error: { code, message } }). These are
+   the ones only the page can see. Kept apart from describe() above, whose words are about Lark. */
+
+/** A price service failure. code: the service's error code, or "network" | "cut_off" | "outdated" | "cancelled". */
+export class ServiceError extends Error {
+  constructor(message, { code = "", status = 0, network = false, userMessage = "" } = {}) {
+    super(message);
+    Object.assign(this, { code, status, network, userMessage });
+  }
+}
+
+/** The price service's codes meaning the Lark login is no good. */
+export const PRICE_LOGIN_CODES = ["login_required", "login_expired", "login_invalid"];
+
+/** One sentence for a price failure. o: { host, local } (local: the service runs on this computer). */
+export function describePrice(err, o = {}) {
+  if (!err) return "Something went wrong. Try again.";
+  if (err.userMessage) return err.userMessage;
+  if (err.code === "network") {
+    return o.local
+      ? `The price research service isn't answering at ${o.host || "this computer"}. Start it (npm start in the service folder), then try again.`
+      : `The price research service at ${o.host || "its address"} isn't answering. Try again in a minute.`;
+  }
+  if (err.code === "cut_off") return "The connection closed before the research finished. Try again.";
+  if (err.code === "outdated") return `The price research service is out of date (${err.message}). Update it, then reload this page.`;
+  if (PRICE_LOGIN_CODES.includes(err.code)) return "Your Lark login has ended. Log in again, then try again.";
+  if (err instanceof ServiceError && err.message) return err.message;
+  return "Something went wrong. Try again.";
+}

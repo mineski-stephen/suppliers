@@ -12,13 +12,17 @@
  * - Two instant network failures while online almost always mean an ad blocker or privacy
  *   extension; that's counted per service and reported plainly with the host to allow.
  * - Failures are facts (LarkError); describe() turns them into sentences when shown.
+ * - Pricing search calls the price research service (api, research) with the same Lark token;
+ *   its failures are ServiceError, worded by describePrice().
  */
 import { APP, SERVICES } from "./config.js";
 import { cfg } from "./settings.js";
 import { sleep } from "./ui.js";
-import { LarkError, DEAD_TOKEN_CODES, describe as describeError, incompatible } from "./errors.js";
+import { LarkError, DEAD_TOKEN_CODES, describe as describeError, incompatible,
+  ServiceError, PRICE_LOGIN_CODES, describePrice as describePriceError } from "./errors.js";
+import { readLines } from "./ndjson.js";
 
-export { LarkError };
+export { LarkError, ServiceError };
 
 const PING_TIMEOUT_MS = 20000;        // per wake attempt
 const WAKE_BUDGET_MS = 180000;        // give up after about 3 minutes
@@ -180,6 +184,10 @@ export const larkService = createService({ id: "lark", label: "Connection servic
 // problem with it never stops the page or shows the "blocked" note; the tab just stays hidden.
 export const ceService = createService({ id: "ce", label: "Line item service", def: SERVICES.ce, freshMs: 60000,
   urls: () => cfg().ceUrls });
+// Pricing search's service (the price research service). Not in `services` either: it is woken only
+// when a Pricing search view opens, so a problem with it never steers the rest of the page.
+export const priceService = createService({ id: "price", label: "Price research service", def: SERVICES.price, freshMs: 60000,
+  urls: () => cfg().priceUrls });
 export const services = [larkService];
 
 /** Subscribe to every service's status changes. */
@@ -276,4 +284,99 @@ export async function lark(method, url, { token, body, read = false, timeout = 0
     if (dead && onDeadToken) onDeadToken();
     throw new LarkError("Lark error", { status: res.status, json, deadToken: dead });
   }
+}
+
+// ---- the price research service (Pricing search) --------------------------------------------
+const isLocalUrl = (u) => { try { return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(u).hostname); } catch (_) { return false; } };
+
+let priceToken = () => "";
+/** app.js gives the price calls the person's live Lark token (auth.token). */
+export const setPriceTokenSource = (fn) => { priceToken = fn; };
+
+/** One plain sentence for a Pricing search failure. */
+export const describePrice = (err) => describePriceError(err, { host: priceService.host(), local: isLocalUrl(priceService.url()) });
+
+/** Wake the price service before a call; throws ServiceError when it can't be used. */
+async function priceReady() {
+  if (!priceService.isFresh() && !await priceService.wake()) {
+    const s = priceService.status;
+    if (s.state === "outdated") throw new ServiceError(s.detail, { code: "outdated" });
+    throw new ServiceError(s.detail || "not answering", { code: "network", network: true });
+  }
+}
+/** A refusal from the price service. A dead login goes down the same path as Lark's (auth.end). */
+function priceRefusal(res, j, token) {
+  const e = (j && j.error) || {};
+  const code = e.code || `http_${res.status}`;
+  if (token && res.status === 401 && PRICE_LOGIN_CODES.includes(code) && onDeadToken) onDeadToken();
+  return new ServiceError(e.message || `HTTP ${res.status}`, { code, status: res.status,
+    userMessage: e.message || `The price research service answered HTTP ${res.status}. Try again.` });
+}
+const priceHeaders = (token, json) => ({ ...(json ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) });
+
+/** One JSON call to the price service (the saved searches) as the person. Resolves the JSON; throws ServiceError. */
+export async function api(method, path, body, { timeout = 30000 } = {}) {
+  await priceReady();
+  const token = priceToken();
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
+  const started = performance.now();
+  let res;
+  try {
+    res = await fetch(`${priceService.url()}${path}`, { method, headers: priceHeaders(token, body !== undefined),
+      body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store", signal: ctl.signal });
+    priceService.worked();
+  } catch (e) {
+    priceService.threw(started);
+    throw new ServiceError((e && e.message) || "network error", { code: ctl.signal.aborted ? "timeout" : "network", network: true });
+  } finally {
+    clearTimeout(timer);
+  }
+  const j = await res.json().catch(() => null);
+  if (!res.ok) throw priceRefusal(res, j, token);
+  return j || {};
+}
+
+const SAVE_CUT = { code: "cut_off", message: "The connection closed before the search was saved. It may still have been saved: check Saved searches." };
+
+/**
+ * Run one search. onLine(line) gets every line as it arrives: progress, then the report (show it
+ * at once), then whether it was saved. Resolves { report, saved, saveError } when the stream ends;
+ * throws ServiceError (code "cancelled" when `signal` fired). Never resent: each run costs money.
+ */
+export async function research(input, { signal = null, onLine = () => {} } = {}) {
+  await priceReady();
+  const token = priceToken();
+  const started = performance.now();
+  let res;
+  try {
+    res = await fetch(`${priceService.url()}/research`, { method: "POST", headers: priceHeaders(token, true),
+      body: JSON.stringify(input), cache: "no-store", signal });
+    priceService.worked();
+  } catch (e) {
+    if (signal && signal.aborted) throw new ServiceError("Cancelled.", { code: "cancelled" });
+    priceService.threw(started);
+    priceService.suspect();
+    throw new ServiceError((e && e.message) || "network error", { code: "network", network: true });
+  }
+  if (!res.ok || !/ndjson/.test(res.headers.get("content-type") || "")) {
+    throw priceRefusal(res, await res.json().catch(() => null), token);
+  }
+  let report = null, saved = null;
+  const seen = (l) => {
+    if (l && l.type === "report") report = l.report;
+    if (l && l.type === "saved") saved = l;
+    onLine(l);
+  };
+  let last;
+  try {
+    last = await readLines(res.body, seen);
+  } catch (e) {
+    if (report) return { report, saved: null, saveError: SAVE_CUT };
+    if (signal && signal.aborted) throw new ServiceError("Cancelled.", { code: "cancelled" });
+    throw new ServiceError("the stream broke", { code: "cut_off" });
+  }
+  if (last && last.type === "error") throw new ServiceError(last.error.message, { code: last.error.code, userMessage: last.error.message });
+  if (!report) throw new ServiceError("the stream ended without a report", { code: signal && signal.aborted ? "cancelled" : "cut_off" });
+  return { report, saved: saved && saved.saved, saveError: saved ? saved.error : SAVE_CUT };
 }

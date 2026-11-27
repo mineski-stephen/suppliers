@@ -26,6 +26,7 @@ anything in Lark.
 - [Searching](#searching)
 - [What it reads](#what-it-reads)
 - [Settings](#settings)
+- [Pricing search](#pricing-search)
 - [How it's built](#how-its-built)
 - [Running it locally](#running-it-locally)
 - [Testing](#testing)
@@ -181,6 +182,87 @@ Browser storage (all JSON):
 | `suppliers.override.lark` | sessionStorage | a `?lark=` test address (local page only) |
 
 See [Security and privacy](#security-and-privacy) for when the saved copy is deleted.
+
+## Pricing search
+
+**Pricing search** (top bar, `#/price`) finds today's market price of an item or service in the
+Philippines: real listings, each checked against the page it came from, suppliers to contact, and
+what Mineski paid and budgeted before. It gives the base price only: no quotation, markup, ASF or VAT
+lines. It used to be the Price check demo (`tech/price-check`); the research runs on the price
+research service (`tech/anthropic-price-service`, on Cloudflare), which holds the Anthropic key and
+checks your Lark login. Everyone who can use Suppliers can use it.
+
+**Saved searches hold internal costings** (what Mineski paid and budgeted). They are for the team,
+not for clients.
+
+### Using it
+
+1. Open **Pricing search**, or open a record or CE line item and choose **Check today's price**. That
+   fills the form with the item's name only: never the supplier, its bank details or the client.
+2. Add details if they matter: brand, model, size, specs, what's included.
+3. Choose how deep to search: **Quick** (the default, about 40 seconds), **Standard** (about 2
+   minutes) or **Thorough** (about 4 minutes, for services and rare items).
+4. Choose **Research price**. If a search like it is already saved, a dialog shows it: **Open** it
+   (free), **Update this one** (search again as its newest version), or **Search anyway**.
+5. The screen shows what it's doing: the searches, the sites it opens, the time and the cost so far.
+   **Cancel** stops the run and keeps what you typed. A failed run is never sent again by itself.
+6. Read the result. Untick any listing that isn't really the same thing, and the price updates at
+   once, for everyone.
+
+### What the result means
+
+- **Typical price**: the median of the prices that count, per unit, VAT included. The service adds 12% where a page says "VAT exclusive". With five or more prices, unusually high or low ones are set aside.
+- **Confidence**: how many prices count, how many were seen on their own pages, how close together they are, and whether any are more than 12 months old.
+- **The price card**: the typical price and how far to trust it, then the lowest, middle half and highest prices and how many count, the spread of prices on a line, the summary, and what's worth checking and what was assumed.
+- **The listings**: one line each, with the product photo (or a placeholder when the page names none or won't open), the name, seller, price, price per unit and check. Point at a listing's info button (or tab to it, or tap it on a phone) for its details: match, seller type, condition, availability, date, what the price is for, sale price, VAT, notes, and why it isn't counted. Rows that don't count are faded. By default these don't count: pages the research never saw, other currencies, different products, rentals when you're buying (and the other way round), offers over 12 months old, and used ones while there are new ones. Tick any of them in if they fit.
+- **Each listing's check**:
+
+  | Badge | Meaning |
+  | ----- | ------- |
+  | Seen on page | The research opened the listing's page, or read it in code, and the same figure is there. |
+  | Link only | The page came up in the search, but its price couldn't be read: marketplaces often block page readers. It still counts. Open it to confirm. |
+  | Not found | Claude named a page the research never saw. It's left out of the price and shown without a link. |
+
+- **Suppliers**: "Seen on their site" means the phone or email was found on the supplier's own pages. "Not confirmed" means check it before you call. **Copy as table** pastes them into Sheets or Lark.
+- **Past costings**: what Mineski paid on approved purchase requests and budgeted on past CEs, for the same words. Internal figures, not for clients. Rentals are faded when you're buying.
+- **Sources**: every search and page behind the report, plus the model, time, searches, pages read and cost of the run.
+
+### Saved searches
+
+**Saved searches** (the tab beside **New search**, `#/price/saved`) lists every search anyone ran.
+
+- Every finished search is saved by the service to the **Price searches** table in the procurement Base in Lark, as the person who ran it, even if they close the page once the report shows. **Saved searches** lists them all, newest first, with a filter; **Open in Lark** opens the table itself.
+- **Versions**: running a saved search again (**Update price**, on the search or in the list) adds a new record with the same Search ID. The search's version list picks any of them by date; the newest is shown by default.
+- **Searched before**: a new search's name is compared with the saved ones by their telling words (plurals folded, model numbers counting double, a slip in spelling allowed in longer words), so "monoblock chairs" and "Monobloc chair" find "Monoblock chair, white", but "AA batteries" doesn't find "AAA batteries".
+- Ticking listings in or out on a saved search saves the new Typical, Low and High prices to the table, for everyone.
+- If a save fails (the login ended, the table can't be written), the result says so, with **Save again**.
+- **Setting up the table** (once): Settings > **Saved searches table** says whether the table has every column. **Add the missing columns** adds them through the Lark API as you (you need to be able to edit the table): Item, Typical price, Low price, High price (pesos), Unit, Confidence, Details, Summary, Depth, Searched by, Searched on, Cost (USD), Search ID and Report (the whole report as JSON). A table with no records yet gets its first column renamed to Item. Nothing is removed.
+
+### Cost per depth
+
+Each search is billed to the Anthropic account. Web search costs US$10 per 1,000 searches, plus tokens; reading pages costs only tokens.
+
+| Depth | Model | Searches / pages | Cost per search |
+| ----- | ----- | ---------------- | --------------- |
+| Quick | Claude Haiku 5.5 | 4 / 6 | about US$0.05-0.15 (measured US$0.03 on Nov 27, 2026; the old Quick web check US$0.03-0.09) |
+| Standard | Claude Sonnet 5.5 | 8 / 6 | about US$0.20-0.60 (measured US$0.17 once, Nov 27, 2026) |
+| Thorough | Claude Opus 5.5 | 12 / 10 | about US$0.70-3 (measured US$0.69 once, Nov 27, 2026) |
+
+Opening a saved search costs nothing. Every result shows what it really cost, and the table keeps it (Cost (USD)). The service stops a single run at `MAX_RUN_USD` (US$2 by default; Quick at US$0.20) and asks it to wrap up at 70% of that.
+
+### For developers
+
+- Routes: `#/price`, `#/price/saved`, `#/price/s/<record>` (a saved search), `#/price/r/<id>` (a run
+  this tab couldn't save, kept until the page reloads). Suppliers' own `#/r/<record id>` is unchanged.
+- `?preview` on this computer replays made-up recordings from `tests/price-fixtures/` on the price
+  routes (`tests/price-preview-shim.js`): open `http://127.0.0.1:9125/?preview#/price`. The other
+  states are `?preview=price-slow`, `=price-empty`, `=price-error` and `=price-login`. Nothing is
+  sent anywhere. `npm run preview:price` writes the recordings again from the service's own code.
+- `?price=http://127.0.0.1:8003` uses a copy of the service on this computer, in one tab (local page
+  only, red badge; `?reset` clears it).
+- The service's `ALLOWED_ORIGINS` must list every address Suppliers is opened from
+  (`http://127.0.0.1:9125` and the hosted origin), or every call answers "origin not allowed".
+- Every live search costs money. Test with `?preview` first.
 
 ## How it's built
 
@@ -383,6 +465,18 @@ typed; rich text with a link inside no longer shows stray commas.
 | A red **Overridden** badge | A test address is set on this computer: Settings > Advanced, or open the page with `?reset`. |
 | "Preview mode: sample data, nothing is sent anywhere" | You opened `?preview`. Open the page without it, in a new tab. |
 | People see an old version | The top bar shows the version. Every load fetches fresh files; if it's still old, the host hasn't published the new one yet. |
+| "The price research service is out of date (…)" | Deploy the service (`npx wrangler deploy` in `tech/anthropic-price-service`), then reload the page. |
+| "Not saved: … can't open the saved searches table" | Ask the Base owner to share the procurement Base's Price searches table with you (edit access to save). |
+| "The saved searches table has no … column" | Settings > Saved searches table > **Add the missing columns** (someone who can edit the table). |
+| "Anthropic refused the request: … web search is not enabled …" | Enable web search for the organisation in the Claude Console (Settings > Capabilities). |
+| "The service's Anthropic key was refused. Ask the admin to check it." | The key in the service's settings is wrong or revoked. |
+| "The Anthropic account has hit its usage limit for now…" | Wait a few minutes, or raise the limit in the Console. |
+| "This run reached its spending limit…" | Try Quick or a more specific name, or raise `MAX_RUN_USD`. |
+| "The search took too long and was stopped…" | Try Quick or a more specific name. |
+| "You've run a lot of searches in the last hour…" | Wait, or raise `RATE_LIMIT_PER_HOUR` on the service. |
+| "The service is busy with other searches…" | Two runs are already going; try again in a minute. |
+| "Your browser is blocking anthropic-price-service…" (Pricing search) | Allow the service's address in the blocker, or pause it on this page. |
+| Every listing says "Link only" | The sellers' pages couldn't be opened. Try Standard or Thorough. |
 
 ## Maintenance recipes
 
@@ -417,6 +511,10 @@ typed; rich text with a link inside no longer shows stray commas.
 | `js/searchbar.js`, `js/filters.js`, `js/results.js`, `js/detail.js`, `js/carousel.js`, `js/present.js`, `js/settings-view.js` | the views |
 | `img/suppliers-icon.svg` + `-32/-180/-512.png` | the app icon |
 | `manifest.webmanifest` | home-screen install |
+| `js/price.js` | Pricing search: its routes, the run, "Searched before", Update price |
+| `js/price-form.js`, `js/price-working.js`, `js/price-result.js`, `js/price-saved-view.js` | Pricing search's views |
+| `js/stats.js`, `js/similar.js`, `js/saved.js`, `js/ndjson.js`, `js/local.js`, `js/price-format.js`, `js/peek.js` | Pricing search's logic: the price (identical to the service's `src/stats.js`), similar names, saved searches, the stream reader, timings and drafts, formats, the peek |
+| `tests/price-fixtures/`, `tests/price-preview-shim.js`, `tools/make-price-preview.mjs` | Pricing search's made-up recordings and its preview |
 | `tools/serve.py` | the dev server (the design language's, port 9125) |
 | `tools/check-shell.mjs`, `tools/check-proxy.mjs` | `npm run check:shell`, `npm run check:proxy` |
 | `tests/` | the offline tests, the live check, the made-up samples (`fixture.json`; `lines-fixture.json` from `node tests/make-lines-fixture.mjs`) and the preview shim |
